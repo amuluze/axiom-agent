@@ -10,7 +10,9 @@
 //      （…（）…，如「（computer 工具，computer:control capability）」这类
 //      能力/门控注记对用户无信息量），折叠空白；
 //   3. 每条截断到 --max-chars（默认 40），优先在句读处截断；
-//   4. 每章节最多 --max-items（默认 3）条，最多 --max-releases（默认 20）个版本。
+//   4. **最新版本完整列出**各章节条目；历史版本每章节最多 --max-items（默认 3）条，
+//      最多 --max-releases（默认 20）个版本。最新版本是用户唯一会逐条读的发布，
+//      此前它也按章节截断，v0.8.0 的第 4 条修复因此在官网消失。
 //
 // 用法：
 //   node scripts/generate-changelog-json.mjs --changelog CHANGELOG.md --out changelog.json
@@ -119,17 +121,19 @@ for (const line of content.split('\n')) {
   const bullet = line.trim().startsWith('- ') ? line.trim().slice(2) : null
   if (bullet && currentVersion.sections.length > 0) {
     const section = currentVersion.sections[currentVersion.sections.length - 1]
-    if (section.items.length < maxItems) {
-      section.items.push(truncate(simplifyText(bullet), maxChars))
-    }
+    section.items.push(truncate(simplifyText(bullet), maxChars))
   }
 }
 if (currentVersion && currentVersion.sections.length > 0) releases.push(currentVersion)
 
-// 丢弃空章节；超出 maxReleases 的旧版本不输出
-const trimmed = releases.slice(0, maxReleases).map((release) => ({
+// 丢弃空章节；超出 maxReleases 的旧版本不输出。
+// 最新版本（releases[0]）不按章节截断——它是用户唯一逐条读的发布，截断会让条目
+// 静默消失（v0.8.0 曾因此少一条修复）；历史版本只作概览，仍取 maxItems 条摘要。
+const trimmed = releases.slice(0, maxReleases).map((release, index) => ({
   ...release,
-  sections: release.sections.filter((section) => section.items.length > 0),
+  sections: release.sections
+    .map((section) => (index === 0 ? section : { ...section, items: section.items.slice(0, maxItems) }))
+    .filter((section) => section.items.length > 0),
 }))
 
 if (trimmed.length === 0) {
