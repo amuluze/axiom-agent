@@ -89,6 +89,20 @@ pub(crate) struct ProviderModelWire {
     pub endpoint: &'static str,
 }
 
+/// provider 级前缀 wire：按 modelId 前缀分派协议与端点。
+///
+/// 用于上游目录每周轮换、无法穷举逐模型 wire 的多协议网关（如 Command Code：
+/// `claude-*` 只在 Anthropic Messages 形状的 `/provider/v1/messages` 上服务，`gpt-*`
+/// 在 OpenAI Responses 形状的 `/provider/v1/responses` 上服务，其余模型走 Chat
+/// Completions 形状）。前缀比较 ASCII 大小写不敏感；命中优先级低于逐模型 wire，
+/// 同长度前缀并列时取声明靠前者（与前端 `builtinProviderDescriptors.ts` 逐字一致）。
+#[derive(Copy, Clone, Debug)]
+pub(crate) struct ProviderWirePrefix {
+    pub model_id_prefix: &'static str,
+    pub api_format: ModelApiFormat,
+    pub endpoint: &'static str,
+}
+
 #[derive(Copy, Clone, Debug)]
 pub(crate) struct ProviderProfileEntry {
     pub provider_id: &'static str,
@@ -101,6 +115,8 @@ pub(crate) struct ProviderProfileEntry {
     pub allow_public_endpoints: bool,
     /// 逐模型的协议/端点覆盖；未命中时回落 `api_format` + `default_profile.endpoint`。
     pub model_wires: &'static [ProviderModelWire],
+    /// provider 级前缀 wire；逐模型 wire 未命中时按最长前缀匹配。
+    pub wire_prefixes: &'static [ProviderWirePrefix],
     pub legacy_secret_id_prefixes: &'static [&'static str],
 }
 
@@ -113,19 +129,50 @@ impl ProviderProfileEntry {
         }
     }
 
-    /// 该模型生效的协议与端点（未声明 wire 或模型未知时即 provider 默认）。
+    /// 该模型生效的 wire（逐模型 wire 优先，其次最长前缀 wire）；未命中返回 None。
     ///
-    /// 未命中回落默认是有意的：用户可以在设置页手填目录外的 modelId，此时按 provider
-    /// 主协议发送（与「未知模型 = 按 provider 默认」的既有语义一致）。
-    pub(crate) fn wire_for(&self, model_id: Option<&str>) -> (ModelApiFormat, &'static str) {
-        let Some(model_id) = model_id else {
-            return (self.api_format, self.default_profile.endpoint);
-        };
-        self.model_wires
+    /// 未命中回落 provider 默认是有意的：用户可以在设置页手填目录外的 modelId，此时
+    /// 按 provider 主协议发送（与「未知模型 = 按 provider 默认」的既有语义一致）。
+    fn effective_wire(&self, model_id: Option<&str>) -> Option<(ModelApiFormat, &'static str)> {
+        let model_id = model_id?;
+        if let Some(wire) = self
+            .model_wires
             .iter()
             .find(|wire| wire.model_id == model_id)
-            .map(|wire| (wire.api_format, wire.endpoint))
-            .unwrap_or((self.api_format, self.default_profile.endpoint))
+        {
+            return Some((wire.api_format, wire.endpoint));
+        }
+        self.prefix_wire_for(model_id)
+            .map(|prefix| (prefix.api_format, prefix.endpoint))
+    }
+
+    /// 最长前缀命中的 provider 级 wire（同长度取声明靠前者）。
+    ///
+    /// 前缀比较 ASCII 大小写不敏感：上游 modelId 目录大小写混用（`claude-*` /
+    /// `gpt-*` 小写，`MiniMaxAI/MiniMax-M3` 等含大写段），用户手填大小写变体时
+    /// 仍须命中同一条路由，否则会落到 provider 默认形状并被上游 400 拒绝。
+    ///
+    /// 比较按字节进行（prefix 恒为 ASCII，见生成器校验）：非 ASCII 字节既不与 ASCII
+    /// 前缀字节相等（`eq_ignore_ascii_case` 只折叠 ASCII），也不会让两侧比较错位——
+    /// 与前端 `prefixWireFor` 的 ASCII-only 比较结果逐字一致。
+    fn prefix_wire_for(&self, model_id: &str) -> Option<&'static ProviderWirePrefix> {
+        let model_bytes = model_id.as_bytes();
+        let mut best: Option<&'static ProviderWirePrefix> = None;
+        for prefix in self.wire_prefixes {
+            let prefix_bytes = prefix.model_id_prefix.as_bytes();
+            if model_bytes.len() < prefix_bytes.len() {
+                continue;
+            }
+            if !model_bytes[..prefix_bytes.len()].eq_ignore_ascii_case(prefix_bytes) {
+                continue;
+            }
+            let longer =
+                best.is_none_or(|current| prefix_bytes.len() > current.model_id_prefix.len());
+            if longer {
+                best = Some(prefix);
+            }
+        }
+        best
     }
 }
 
@@ -897,24 +944,28 @@ pub(crate) struct ResolvedProfile {
 /// 直接取 wire 端点；异 origin 的 override 取「override 的 origin + wire 的 path」（自建
 /// 镜像场景）。无 wire 的模型/ provider 完全沿用旧行为（override 原样生效），既有 provider
 /// 的语义逐字不变。
+///
+/// provider 级前缀 wire（`wirePrefixes`）的覆盖规则同上：命中前缀的模型，override 只决定
+/// host，协议 path 取该前缀 wire 的 path。
 pub(crate) fn resolve_profile(
     provider_id: &str,
     endpoint_override: Option<&str>,
     model_id: Option<&str>,
 ) -> Result<ResolvedProfile, String> {
     let entry = find_profile(provider_id)?;
-    let (api_format, wire_endpoint) = entry.wire_for(model_id);
-    let model_wire = entry
-        .model_wires
-        .iter()
-        .find(|wire| Some(wire.model_id) == model_id);
+    // 生效 wire：逐模型 wire 优先，其次最长前缀 wire（provider 级前缀路由），
+    // 都没有则用 provider 默认。端点覆盖规则按「是否命中 wire」分支，故此处取
+    // 统一的生效 wire 而非只看逐模型表。
+    let effective_wire = entry.effective_wire(model_id);
+    let (api_format, wire_endpoint) =
+        effective_wire.unwrap_or((entry.api_format, entry.default_profile.endpoint));
     let override_value = endpoint_override
         .map(str::trim)
         .filter(|value| !value.is_empty());
-    let raw_endpoint = match (override_value, model_wire) {
+    let raw_endpoint = match (override_value, effective_wire) {
         (None, _) => wire_endpoint.to_string(),
         (Some(override_endpoint), None) => override_endpoint.to_string(),
-        (Some(override_endpoint), Some(wire)) => {
+        (Some(override_endpoint), Some((_, wire))) => {
             let override_url = validate_model_url(override_endpoint)?;
             let default_origin = url_origin(&validate_model_url(entry.default_profile.endpoint)?);
             if url_origin(&override_url) == default_origin {
@@ -922,7 +973,7 @@ pub(crate) fn resolve_profile(
                 wire_endpoint.to_string()
             } else {
                 // 异 origin（自建镜像）：换 host、保留该模型形状的 path。
-                let wire_url = validate_model_url(wire.endpoint)?;
+                let wire_url = validate_model_url(wire)?;
                 let mut mirrored = override_url;
                 mirrored.set_path(wire_url.path());
                 mirrored.set_query(wire_url.query());
@@ -1792,6 +1843,103 @@ mod tests {
             "https://opencode.ai/zen/go/v1/responses"
         );
         assert_eq!(responses.api_format, ModelApiFormat::OpenaiResponses);
+    }
+
+    #[test]
+    fn resolves_prefix_wire_for_rotating_provider_catalog() {
+        // Command Code：上游目录每周轮换，协议按 modelId 前缀分派——
+        // claude-* 只在 Anthropic Messages 形状的 /provider/v1/messages 上服务，
+        // gpt-* 走 OpenAI Responses 形状的 /provider/v1/responses，其余模型走
+        // Chat Completions 形状的 /provider/v1/chat/completions。
+        let messages = resolve_profile("command-code", None, Some("claude-sonnet-5-5")).unwrap();
+        assert_eq!(
+            messages.url.as_str(),
+            "https://api.commandcode.ai/provider/v1/messages"
+        );
+        assert_eq!(messages.api_format, ModelApiFormat::AnthropicCompatible);
+
+        let responses = resolve_profile("command-code", None, Some("gpt-6.2-astra")).unwrap();
+        assert_eq!(
+            responses.url.as_str(),
+            "https://api.commandcode.ai/provider/v1/responses"
+        );
+        assert_eq!(responses.api_format, ModelApiFormat::OpenaiResponses);
+
+        let chat =
+            resolve_profile("command-code", None, Some("deepseek/deepseek-v4-flash")).unwrap();
+        assert_eq!(
+            chat.url.as_str(),
+            "https://api.commandcode.ai/provider/v1/chat/completions"
+        );
+        assert_eq!(chat.api_format, ModelApiFormat::OpenaiCompatible);
+    }
+
+    #[test]
+    fn prefix_wire_matches_case_insensitively_and_ignores_non_prefix_ids() {
+        // 上游目录大小写混用（`claude-*` 小写、`MiniMaxAI/MiniMax-M3` 含大写段），
+        // 用户手填大小写变体时仍须命中同一条路由，否则会落到 provider 默认形状
+        // 并被上游 400 拒绝。
+        let upper = resolve_profile("command-code", None, Some("CLAUDE-opus-5-5")).unwrap();
+        assert_eq!(
+            upper.url.as_str(),
+            "https://api.commandcode.ai/provider/v1/messages"
+        );
+        assert_eq!(upper.api_format, ModelApiFormat::AnthropicCompatible);
+
+        // 只在前缀边界匹配：`claude` 不是 `claude-` 的前缀命中（差一个字符）。
+        let not_a_prefix = resolve_profile("command-code", None, Some("claude")).unwrap();
+        assert_eq!(
+            not_a_prefix.url.as_str(),
+            "https://api.commandcode.ai/provider/v1/chat/completions"
+        );
+        assert_eq!(not_a_prefix.api_format, ModelApiFormat::OpenaiCompatible);
+
+        // 非 ASCII 前缀字符不与 ASCII 前缀折叠等值（与 TS 侧 ASCII-only 比较一致）。
+        let non_ascii = resolve_profile("command-code", None, Some("Klaude-sonnet-5-5")).unwrap();
+        assert_eq!(
+            non_ascii.url.as_str(),
+            "https://api.commandcode.ai/provider/v1/chat/completions"
+        );
+    }
+
+    #[test]
+    fn prefix_wire_keeps_wire_path_when_endpoint_host_is_overridden() {
+        // 端点覆盖规则：命中 wire 的模型，override 只决定 host，协议 path 由 wire 决定
+        // （同 origin 视为未换 host，异 origin 保留 wire path 的镜像场景）。
+        let same_origin = resolve_profile(
+            "command-code",
+            Some("https://api.commandcode.ai/provider/v1/chat/completions"),
+            Some("claude-sonnet-5-5"),
+        )
+        .unwrap();
+        assert_eq!(
+            same_origin.url.as_str(),
+            "https://api.commandcode.ai/provider/v1/messages"
+        );
+        assert_eq!(same_origin.api_format, ModelApiFormat::AnthropicCompatible);
+
+        let mirrored = resolve_profile(
+            "command-code",
+            Some("http://127.0.0.1:8080/provider/v1/chat/completions"),
+            Some("claude-sonnet-5-5"),
+        )
+        .unwrap();
+        assert_eq!(
+            mirrored.url.as_str(),
+            "http://127.0.0.1:8080/provider/v1/messages"
+        );
+
+        // 未命中 wire 的模型：override 原样生效（既有 provider 语义不变）。
+        let plain = resolve_profile(
+            "command-code",
+            Some("http://127.0.0.1:8080/provider/v1/chat/completions"),
+            Some("deepseek/deepseek-v4-flash"),
+        )
+        .unwrap();
+        assert_eq!(
+            plain.url.as_str(),
+            "http://127.0.0.1:8080/provider/v1/chat/completions"
+        );
     }
 
     #[test]

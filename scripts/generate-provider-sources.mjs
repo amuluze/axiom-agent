@@ -55,11 +55,12 @@ const assertIdentifier = (value, label) => {
 }
 
 // modelId 是上游模型名，允许带前缀分隔符 `/`（如 `openai/gpt-4o-mini`、OrcaRouter
-// 的 `orcarouter/auto`）。仅放宽字符集与分隔符，仍拒绝空串、非小写字母开头、
-// 连续/前导/尾随 `/` 与超长（每段至少一个字符）。
+// 的 `orcarouter/auto`、Command Code 的 `Qwen/Qwen4-Max`）。仅放宽字符集与分隔符，
+// 仍拒绝空串、连续/前导/尾随 `/` 与超长（每段至少一个字符）。大写字母与 `:` 来自
+// 上游原样 id（如 `MiniMaxAI/MiniMax-M3`、`recursive/flint-v1.0:free`），不做大小写归一。
 const assertModelIdentifier = (value, label) => {
   assert.ok(
-    typeof value === 'string' && /^[a-z][a-z0-9._-]*(?:\/[a-z0-9._-]+)*$/u.test(value) && value.length <= 128,
+    typeof value === 'string' && /^[A-Za-z][A-Za-z0-9._:-]*(?:\/[A-Za-z0-9._:-]+)*$/u.test(value) && value.length <= 128,
     `${label} 无效：${JSON.stringify(value)}`,
   )
 }
@@ -252,6 +253,40 @@ const validateContract = (contract) => {
         `${modelLabel} is a no-op (same apiFormat and endpoint as the provider default)`,
       )
     }
+
+    // provider 级前缀 wire（可选）：按 modelId 前缀分派协议与端点。用于上游目录
+    // 每周轮换、无法穷举逐模型 wire 的多协议网关（如 Command Code：claude-* 只在
+    // Anthropic Messages 形状的 /provider/v1/messages 上服务，gpt-* 在 OpenAI
+    // Responses 形状的 /provider/v1/responses 上服务，其余模型走 Chat Completions）。
+    // 命中优先级：逐模型 wire（更具体）> 前缀 wire（最长前缀优先）> provider 默认。
+    if (provider.wirePrefixes === undefined) continue
+    assert.ok(Array.isArray(provider.wirePrefixes), `provider ${provider.id} wirePrefixes must be an array`)
+    const prefixes = provider.wirePrefixes
+    assert.equal(
+      new Set(prefixes.map((prefix) => prefix.modelIdPrefix)).size,
+      prefixes.length,
+      `provider ${provider.id} wirePrefixes must be unique`,
+    )
+    for (const prefix of prefixes) {
+      const prefixLabel = `provider ${provider.id} wirePrefix ${prefix.modelIdPrefix}`
+      assert.ok(
+        typeof prefix.modelIdPrefix === 'string'
+        && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(prefix.modelIdPrefix),
+        `${prefixLabel} modelIdPrefix must be a non-empty model-id prefix`,
+      )
+      assert.ok(API_FORMATS.includes(prefix.apiFormat), `${prefixLabel} unknown apiFormat ${prefix.apiFormat}`)
+      const prefixUrl = new URL(prefix.endpoint)
+      assert.equal(prefixUrl.protocol, 'https:', `${prefixLabel} endpoint must be https`)
+      assert.equal(
+        urlOrigin(prefixUrl),
+        urlOrigin(endpoint),
+        `${prefixLabel} endpoint must share the provider default origin`,
+      )
+      assert.ok(
+        prefix.apiFormat !== provider.apiFormat || prefix.endpoint !== profile.endpoint,
+        `${prefixLabel} is a no-op (same apiFormat and endpoint as the provider default)`,
+      )
+    }
   }
 }
 
@@ -306,7 +341,14 @@ const tsProvider = (provider) => `{
         toolSearch: ${provider.defaultProfile.capabilities.toolSearch},
       },
     },
-    legacySecretIdPrefixes: [${provider.legacySecretIdPrefixes.map(quote).join(', ')}],
+    legacySecretIdPrefixes: [${provider.legacySecretIdPrefixes.map(quote).join(', ')}],${provider.wirePrefixes ? `
+    wirePrefixes: [
+${provider.wirePrefixes.map((prefix) => `      {
+        modelIdPrefix: ${quote(prefix.modelIdPrefix)},
+        apiFormat: ${quote(prefix.apiFormat)},
+        endpoint: ${quote(prefix.endpoint)},
+      },`).join('\n')}
+    ],` : ''}
     models: [${provider.models.map(tsModel).join(',\n    ')}],
   }`
 
@@ -335,6 +377,17 @@ export interface GeneratedProviderModel {
 }
 
 export interface GeneratedProviderWire {
+  readonly apiFormat: 'openai-compatible' | 'openai-responses' | 'anthropic-compatible'
+  readonly endpoint: string
+}
+
+/**
+ * provider 级前缀 wire：按 modelId 前缀分派协议与端点。用于上游目录每周轮换、
+ * 无法穷举逐模型 wire 的多协议网关。命中优先级：逐模型 wire > 前缀 wire
+ * （最长前缀优先）> provider 默认。
+ */
+export interface GeneratedProviderWirePrefix {
+  readonly modelIdPrefix: string
   readonly apiFormat: 'openai-compatible' | 'openai-responses' | 'anthropic-compatible'
   readonly endpoint: string
 }
@@ -381,6 +434,8 @@ export interface GeneratedProviderData {
   readonly supportedCapabilities: GeneratedProviderCapabilities
   readonly defaultProfile: GeneratedProviderProfile
   readonly legacySecretIdPrefixes: readonly string[]
+  /** provider 级前缀 wire（可选）：按 modelId 前缀分派协议与端点。 */
+  readonly wirePrefixes?: readonly GeneratedProviderWirePrefix[]
   readonly models: readonly GeneratedProviderModel[]
 }
 
@@ -431,6 +486,15 @@ const rustProvider = (provider) => {
                 endpoint: ${rustQuote(model.wire.endpoint)},
             }`).join(',\n            ')},
         ]`
+  const prefixWires = (provider.wirePrefixes ?? []).length === 0
+    ? '&[]'
+    : `&[
+            ${(provider.wirePrefixes ?? []).map((prefix) => `ProviderWirePrefix {
+                model_id_prefix: ${rustQuote(prefix.modelIdPrefix)},
+                api_format: ModelApiFormat::${API_FORMAT_TO_RUST_ENUM[prefix.apiFormat]},
+                endpoint: ${rustQuote(prefix.endpoint)},
+            }`).join(',\n            ')},
+        ]`
   return `ProviderProfileEntry {
         provider_id: ${rustQuote(provider.id)},
         api_format: ModelApiFormat::${API_FORMAT_TO_RUST_ENUM[provider.apiFormat]},
@@ -453,6 +517,7 @@ const rustProvider = (provider) => {
         },
         allow_public_endpoints: ${provider.allowPublicEndpoints ?? false},
         model_wires: ${modelWires},
+        wire_prefixes: ${prefixWires},
         legacy_secret_id_prefixes: &[${provider.legacySecretIdPrefixes.map(rustQuote).join(', ')}],
     }`
 }
@@ -506,7 +571,7 @@ const generateRust = (contract) => {
 use crate::model_http::ModelApiFormat;
 use crate::provider_profiles::{
     AuthKind, ProviderAuth, ProviderCapabilities, ProviderDefaultProfile, ProviderModelWire,
-    ProviderProfileEntry,
+    ProviderProfileEntry, ProviderWirePrefix,
 };
 
 pub(crate) const TIMEOUT_MIN_MS: u64 = ${fmtNumber(c.timeoutMinMs)};
@@ -639,6 +704,9 @@ const generatedProviderSections = (contract) => {
     const formats = new Set([provider.apiFormat])
     for (const model of provider.models) {
       if (model.wire) formats.add(model.wire.apiFormat)
+    }
+    for (const prefix of provider.wirePrefixes ?? []) {
+      formats.add(prefix.apiFormat)
     }
     const sourceFiles = formats.size === 1
       ? PROVIDER_SOURCE_FILES[provider.apiFormat]

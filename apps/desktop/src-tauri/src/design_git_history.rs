@@ -128,6 +128,10 @@ pub(crate) fn import(data_root: &Path, root: &Path, document: &Path) -> Result<(
         return Err("Git 历史响应格式无效".into());
     }
     let history = crate::design_history::directory(data_root, root, document);
+    // chunks_exact(3) 触发 clippy::chunks_exact_to_as_chunks（Rust 1.100 新增
+    // lint）：改用 as_chunks 会牵动下方 entry[0]/[1]/[2] 的索引语义（as_chunks
+    // 返回 (&[[T]], &[T])，迭代方向也不同），故显式豁免而保持既有写法。
+    #[allow(clippy::chunks_exact_to_as_chunks)]
     for entry in fields.chunks_exact(3).rev() {
         let commit = std::str::from_utf8(entry[0]).map_err(|_| "invalid Git commit".to_string())?;
         if ![40, 64].contains(&commit.len()) || !commit.bytes().all(|byte| byte.is_ascii_hexdigit())

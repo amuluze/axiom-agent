@@ -7,7 +7,7 @@
 use crate::model_http::ModelApiFormat;
 use crate::provider_profiles::{
     AuthKind, ProviderAuth, ProviderCapabilities, ProviderDefaultProfile, ProviderModelWire,
-    ProviderProfileEntry,
+    ProviderProfileEntry, ProviderWirePrefix,
 };
 
 pub(crate) const TIMEOUT_MIN_MS: u64 = 1_000;
@@ -37,6 +37,7 @@ pub(crate) const CURRENT_PROVIDER_SECRET_PREFIXES: &[&str] = &[
     "provider.kimi-coding.api-key",
     "provider.orcarouter.api-key",
     "provider.opencode-go.api-key",
+    "provider.command-code.api-key",
 ];
 pub(crate) const LEGACY_PROVIDER_SECRET_PREFIXES: &[&str] = &[
     "provider.anthropic-compatible.api-key",
@@ -60,6 +61,7 @@ pub(crate) const PROVIDER_TRUSTED_HOSTS: &[(&str, &[&str])] = &[
     ("kimi-coding", &["api.kimi.com"]),
     ("orcarouter", &["api.orcarouter.ai"]),
     ("opencode-go", &["opencode.ai"]),
+    ("command-code", &["api.commandcode.ai"]),
 ];
 
 /// provider 静态请求头（providers.json requestHeaders 生成）。值是**发送值**，{version}
@@ -105,6 +107,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -133,6 +136,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: true,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -161,6 +165,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -189,6 +194,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[
             "provider.anthropic-compatible.api-key",
             "provider.minimax.api-key",
@@ -220,6 +226,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: true,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -237,9 +244,9 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         default_profile: ProviderDefaultProfile {
             profile_id: "builtin.zhipu-glm",
             endpoint: "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions",
-            model_id: "glm-5.2",
+            model_id: "glm-5.4",
             timeout_ms: 60_000,
-            max_output_tokens: 64_000,
+            max_output_tokens: 128_000,
             context_window: 1_000_000,
             capabilities: ProviderCapabilities {
                 tool_references: false,
@@ -248,6 +255,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -276,6 +284,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -304,6 +313,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -332,6 +342,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -360,6 +371,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -388,6 +400,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -416,6 +429,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -444,6 +458,7 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
         },
         allow_public_endpoints: false,
         model_wires: &[],
+        wire_prefixes: &[],
         legacy_secret_id_prefixes: &[],
     },
     ProviderProfileEntry {
@@ -531,6 +546,47 @@ pub(crate) const GENERATED_PROVIDER_ENTRIES: &[ProviderProfileEntry] = &[
                 model_id: "muse-spark-1.2-contributor",
                 api_format: ModelApiFormat::OpenaiResponses,
                 endpoint: "https://opencode.ai/zen/go/v1/responses",
+            },
+        ],
+        wire_prefixes: &[],
+        legacy_secret_id_prefixes: &[],
+    },
+    ProviderProfileEntry {
+        provider_id: "command-code",
+        api_format: ModelApiFormat::OpenaiCompatible,
+        auth: ProviderAuth {
+            kind: AuthKind::ApiKey,
+            default_secret_id: Some("provider.command-code.api-key"),
+            required: true,
+        },
+        supported_capabilities: ProviderCapabilities {
+            tool_references: false,
+            tool_search: false,
+        },
+        default_profile: ProviderDefaultProfile {
+            profile_id: "builtin.command-code",
+            endpoint: "https://api.commandcode.ai/provider/v1/chat/completions",
+            model_id: "deepseek/deepseek-v4-flash",
+            timeout_ms: 60_000,
+            max_output_tokens: 8_192,
+            context_window: 1_000_000,
+            capabilities: ProviderCapabilities {
+                tool_references: false,
+                tool_search: false,
+            },
+        },
+        allow_public_endpoints: false,
+        model_wires: &[],
+        wire_prefixes: &[
+            ProviderWirePrefix {
+                model_id_prefix: "claude-",
+                api_format: ModelApiFormat::AnthropicCompatible,
+                endpoint: "https://api.commandcode.ai/provider/v1/messages",
+            },
+            ProviderWirePrefix {
+                model_id_prefix: "gpt-",
+                api_format: ModelApiFormat::OpenaiResponses,
+                endpoint: "https://api.commandcode.ai/provider/v1/responses",
             },
         ],
         legacy_secret_id_prefixes: &[],

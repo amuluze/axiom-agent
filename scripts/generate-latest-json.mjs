@@ -17,6 +17,7 @@
 // --tag 与 package.json 版本一致性由 release:tag / release:gate 前置校验，这里只做格式校验。
 // 平台键与 updater_arch()（darwin_${arch}）一致；发布链按文件名架构后缀
 // （Axiom_<v>_<arch>.app.tar.gz）识别平台，aarch64/x86_64 各入对应键。
+// 项目仅维护 macOS 版本：清单只承载 darwin 平台键。
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -141,23 +142,13 @@ const version = tag.slice(1)
 // 在资产目录中定位 updater 产物与同名 .sig：
 // - macOS：.app.tar.gz（双架构发布含 _aarch64/_x86_64 两份，按后缀映射平台键；
 //   单架构发布兼容历史命名）。
-// - Windows：Tauri v2 NSIS 安装器 _x64-setup.exe（v2 默认直接签名安装器本体）；
-//   v1Compatible 形态为 _x64-setup.exe.zip 包裹。平台键 windows-x86_64。
-// - Linux：.AppImage（tauri bundler 的 deb 惯例架构名 amd64），平台键 linux-x86_64 /
-//   linux-aarch64；AppImage 更新包即安装包。至少要有一种平台的产物，单平台发布
-//   （如 Linux-only）不因缺另一平台而失败。
+// 项目仅维护 macOS 版本，清单只承载 darwin 平台键。
 const entries = readdirSync(assetsDir)
 
-// 文件名架构后缀 → updater 平台键（Tauri v2 updater_arch() 为 darwin_${arch} /
-// linux_${arch}；tauri bundler 的 Linux 架构名沿用 deb 惯例 amd64）。
+// 文件名架构后缀 → updater 平台键（Tauri v2 updater_arch() 为 darwin_${arch}）。
 const DARWIN_PLATFORM_KEYS = new Map([
   ['aarch64', 'darwin-aarch64'],
   ['x86_64', 'darwin-x86_64'],
-])
-const LINUX_PLATFORM_KEYS = new Map([
-  ['amd64', 'linux-x86_64'],
-  ['x86_64', 'linux-x86_64'],
-  ['aarch64', 'linux-aarch64'],
 ])
 
 // updater 工件 → 平台键（含文件名架构后缀提取）。
@@ -169,19 +160,6 @@ const UPDATER_ARTIFACTS = [
       return DARWIN_PLATFORM_KEYS.get(arch) ?? null
     },
     describe: () => `.app.tar.gz（后缀：${[...DARWIN_PLATFORM_KEYS.keys()].map((suffix) => `_${suffix}`).join(' / ')}）`,
-  },
-  {
-    match: (name) => /_x64-setup\.exe(\.zip)?$/u.test(name),
-    platformKey: () => 'windows-x86_64',
-    // v2 直签：安装器本体 + .sig；v1Compatible：.exe.zip 包裹 + .zip.sig。
-    describe: () => '_x64-setup.exe（v2 直签）/ _x64-setup.exe.zip（v1Compatible）',
-  },  {
-    match: (name) => /\.AppImage$/u.test(name),
-    platformKey: (name) => {
-      const arch = /_([0-9A-Za-z_]+)\.AppImage$/u.exec(name)?.[1] ?? ''
-      return LINUX_PLATFORM_KEYS.get(arch) ?? null
-    },
-    describe: () => `.AppImage（后缀：${[...LINUX_PLATFORM_KEYS.keys()].map((suffix) => `_${suffix}`).join(' / ')}）`,
   },
 ]
 

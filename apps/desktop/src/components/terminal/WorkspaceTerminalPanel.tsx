@@ -53,7 +53,7 @@ export const WorkspaceTerminalPanel = () => {
   )
   // Linux 限制：终端 stdin 手势门依赖 macOS 原生 keyDown（NSEvent local
   // monitor），Linux 无等价物（Wayland 禁止全局输入观测），Rust 侧 spawn 已
-  // fail-closed——面板只呈现说明，不 attach/不启动（详见 docs/linux-support.md）。
+  // fail-closed——面板只呈现说明，不 attach/不启动。
   const operatingSystem = useUiStore((state) => state.operatingSystem)
   // 非 macOS 平台（Linux/Windows）均无手势门等价实现：Rust 侧 spawn 已 fail-closed。
   const isUnsupportedPlatform = operatingSystem !== 'macos'

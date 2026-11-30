@@ -167,7 +167,7 @@ export const SshTerminalPanel = () => {
   // 未连接则自动连接。切回「未选择主机」同样切换——各实例缓冲保留隐藏。
   // Linux 限制：SSH 交互终端与本地终端共用 macOS 原生 keyDown 手势门，Linux
   // 无等价物，Rust 侧 Open/Write 已 fail-closed——不自动连接，由终端区呈现说明
-  //（详见 docs/linux-support.md；SSH Agent 工具与 SFTP 不受影响）。
+  //（SSH Agent 工具与 SFTP 不受影响）。
   const operatingSystem = useUiStore((state) => state.operatingSystem)
   // 非 macOS 平台（Linux/Windows）均无手势门等价实现：Rust 侧 Open/Write 已 fail-closed。
   const isUnsupportedPlatform = operatingSystem !== 'macos'

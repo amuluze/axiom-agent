@@ -40,6 +40,11 @@ const NON_CREDENTIAL_VALUE_SEGMENTS: &[&str] = &[
     "notreal",
     "foobar",
     "demo",
+    // your/here/xxx 作为**整段**出现即占位符标记（`--enter-your-API-key-here--`）：
+    // 真实凭据是高熵串，极少有整段等于这类人写的指引词。
+    "your",
+    "here",
+    "xxx",
 ];
 
 fn patterns() -> Result<&'static CredentialPatterns, String> {
@@ -112,10 +117,22 @@ fn credential_value(value: &str) -> bool {
     if value.len() < 16 || value.chars().any(char::is_whitespace) {
         return false;
     }
+    // 值必须是「字面量令牌」：env 赋值的值是裸凭据（base64/hex/JWT/口令），不含
+    // 括号、引号、逗号等代码字符。`GEMINI_API_KEY = userdata.get('…')` 这类
+    // 「从环境读 key」的文档代码片段不是在赋值凭据（回归：调研 Gemini 接入的
+    // 会话读入官方文档片段被判成 2 处凭据赋值，历史不可改写、会话永久卡死）。
+    let is_literal_token = value.chars().all(|c| {
+        c.is_ascii_alphanumeric()
+            || matches!(c, '-' | '_' | '.' | '/' | '+' | '=' | ':' | '@' | '~')
+    });
+    if !is_literal_token {
+        return false;
+    }
     let lower = value.to_ascii_lowercase();
     if [
         "$",
         "<",
+        "--",
         "your_",
         "your-",
         "example",
@@ -338,5 +355,39 @@ E2E_STAFF_PASSWORD=E2e-staff-pass-123";
             None
         )
         .is_ok());
+    }
+
+    #[test]
+    fn accepts_code_readers_and_cli_placeholder_values() {
+        // 回归：调研 Gemini 接入的会话读入官方文档片段（Colab userdata 读取 +
+        // 「--enter-your-API-key-here--」占位值）被判成 2 处「凭据赋值」，历史
+        // 不可改写，整轮模型请求被阻止——会话永久卡死。
+        for text in [
+            "  GEMINI_API_KEY = userdata.get('GEMINI_API_KEY')",
+            "  GEMINI_API_KEY = \"--enter-your-API-key-here--\"",
+            "GEMINI_API_KEY = os.environ[\"GEMINI_API_KEY\"]",
+            "GEMINI_API_KEY = os.getenv(\"GEMINI_API_KEY\")",
+        ] {
+            assert!(
+                validate_model_egress(&serde_json::json!({"text": text}).to_string(), None).is_ok(),
+                "{text}"
+            );
+        }
+        // 结构化字段路径与赋值行共用 credential_value，代码表达式同样不误伤。
+        let structured =
+            serde_json::json!({"config": {"api_key": "userdata.get('GEMINI_API_KEY')"}});
+        let result = validate_model_egress(&structured.to_string(), None);
+        assert!(result.is_ok(), "结构化字段不应拦截：{result:?}");
+        // 真实形态的凭据赋值仍然拦截。
+        for text in [
+            "GEMINI_API_KEY=AIzaSyD-real-looking-key-0123456789",
+            "ACCESS_TOKEN=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+        ] {
+            assert!(
+                validate_model_egress(&serde_json::json!({"text": text}).to_string(), None)
+                    .is_err(),
+                "{text}"
+            );
+        }
     }
 }

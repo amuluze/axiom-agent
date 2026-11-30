@@ -1,9 +1,9 @@
-# Axiom 三平台编译发布（公开分发仓 amuluze/axiom-agent，文档：docs/github-actions.md）
+# Axiom macOS 双架构编译发布（公开分发仓 amuluze/axiom-agent，文档：docs/github-actions.md）
 #
 # 形态参照 cc-switch（farion1231/cc-switch）的发布工作流：GitHub 托管 runner 矩阵
-# （公有仓免费）→ artifact 中转 → 汇总 job 生成 SBOM / changelog.json / 多平台
-# latest.json / SHA256SUMS → GitHub Release。产物命名与清单规则与私仓本地发布链
-# （Taskfile release:local / release:local:linux）逐字同语义。
+# （公有仓免费）→ artifact 中转 → 汇总 job 生成 SBOM / changelog.json / latest.json
+# / SHA256SUMS → GitHub Release。产物命名与清单规则与私仓本地发布链
+# （Taskfile release:local）逐字同语义。
 #
 # 触发：推送 v* tag（由私仓 `task release:sync-public -- --tag vX` 在导出同步时打出）
 # 或手动 workflow_dispatch（验证构建用：publish job 仅在 tag ref 上运行，手动触发
@@ -12,8 +12,7 @@
 # 凭据（仓库 Secrets，全部可选；缺失时自动降级 adhoc 未公证 / 无 updater 工件）：
 #   APPLE_CERTIFICATE(+PASSWORD)/KEYCHAIN_PASSWORD   .p12 base64 导入临时钥匙串
 #   APPLE_API_ISSUER + APPLE_API_KEY（.p8 文本内容）  App Store Connect API 公证
-#   TAURI_SIGNING_PRIVATE_KEY(+PASSWORD)             updater minisign（与 macOS/Linux 共用）
-# Windows 不做 Authenticode 签名（未签名 = SmartScreen 提示），updater 未启用。
+#   TAURI_SIGNING_PRIVATE_KEY(+PASSWORD)             updater minisign
 
 name: release
 
@@ -51,7 +50,7 @@ jobs:
           cache: npm
       # job 名曾写「无 Rust 依赖」，但第一个门禁 generate:providers:check 会用 rustfmt
       # 归一化 Rust 侧生成表——缺 rustfmt 时它在第一步就 AssertionError，发布全链路被阻断。
-      - name: 安装 Rust 工具链（rust-toolchain.toml 固定 1.96.0，含 rustfmt）
+      - name: 安装 Rust 工具链（rust-toolchain.toml 固定 1.100.0，含 rustfmt）
         shell: bash
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
@@ -232,176 +231,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # ── Linux：debian:12 容器基线（glibc 2.36，与私仓 build/linux/Dockerfile 同源）──
-  build-linux:
-    name: build:linux（debian:12 基线 AppImage + deb）
-    needs: verify
-    runs-on: ubuntu-latest
-    container: node:22-bookworm
-    timeout-minutes: 90
-    env:
-      # GHA 容器 job 默认 HOME=/github/home，与 euid home（/root）不一致会被 rustup
-      # 拒绝（"you may be using sudo"）——钉回 /root，cargo 缓存路径随之对齐
-      HOME: /root
-      # linuxdeploy（AppImage 打包链）在无 FUSE 容器内以解压模式运行
-      APPIMAGE_EXTRACT_AND_RUN: '1'
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: 安装 Tauri 2 Linux 构建依赖（debian:12，与私仓 Dockerfile 逐字同源）
-        shell: bash
-        run: |
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential curl ca-certificates git file xz-utils pkg-config patchelf \
-            librsvg2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            libssl-dev
-      - name: 安装 Rust 工具链（rust-toolchain.toml 固定 1.96.0，首次 cargo 调用自动安装）
-        shell: bash
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache@v4
-        with:
-          path: |
-            /root/.cargo/registry
-            /root/.cargo/git
-            apps/desktop/src-tauri/target
-          key: cargo-linux-debian12-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
-      - name: 安装依赖 + 生成条件构建配置 + 构建
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm ci
-          node scripts/generate-release-config.mjs --platform linux
-          npm run tauri -- build --config src-tauri/tauri.linux.ci.conf.json
-      - name: 汇集 Linux 资产 + glibc 基线实测写安装说明
-        shell: bash
-        run: |
-          set -euo pipefail
-          V="$(node -p "require('./package.json').version")"
-          PUBLISH='artifacts/release-publish'
-          NOTES='artifacts/release-notes'
-          mkdir -p "$PUBLISH" "$NOTES"
-          BUNDLE='apps/desktop/src-tauri/target/release/bundle'
-          for APPIMAGE in "$BUNDLE"/appimage/*.AppImage; do
-            [ -e "$APPIMAGE" ] || { echo "缺少 AppImage 产物（$BUNDLE/appimage/）" >&2; exit 1; }
-            BASE="$(basename "$APPIMAGE" .AppImage)"
-            ARCH="${BASE##*_}"
-            [ "$ARCH" = "amd64" ] && ARCH="x86_64"
-            cp "$APPIMAGE" "$PUBLISH/Axiom_${V}_${ARCH}.AppImage"
-            if [ -f "$APPIMAGE.sig" ]; then
-              cp "$APPIMAGE.sig" "$PUBLISH/Axiom_${V}_${ARCH}.AppImage.sig"
-            fi
-          done
-          for DEB in "$BUNDLE"/deb/*.deb; do
-            [ -e "$DEB" ] || continue
-            cp "$DEB" "$PUBLISH/"
-          done
-          BASELINE_OUT="$(node scripts/linux-glibc-baseline.mjs \
-            --appdir "$BUNDLE/appimage/Axiom.AppDir" \
-            --deb-data "$BUNDLE/deb/Axiom_${V}_amd64/data")"
-          GLIBC_BASELINE="$(printf '%s\n' "$BASELINE_OUT" | sed -n 's/^baseline-glibc: //p')"
-          SUPPORTED_NOTE="$(printf '%s\n' "$BASELINE_OUT" | sed -n 's/^supported-note: //p')"
-          echo "glibc 基线实测：$BASELINE_OUT"
-          {
-            printf '%s\n' \
-              '' \
-              '---' \
-              '' \
-              '## 安装说明（Linux）' \
-              '' \
-              '提供 AppImage（免安装，下载后 `chmod +x` 直接运行）与 deb 包' \
-              '（`sudo apt install ./Axiom_*.deb`）。AppImage 支持应用内自更新。'
-            printf '**系统要求：%s**——AppImage 自带 WebKitGTK 等依赖，但\n' "$SUPPORTED_NOTE"
-            printf 'glibc/libstdc++ 使用系统副本（实测基线 glibc %s）。\n' "$GLIBC_BASELINE"
-          } > "$NOTES/notes-linux-install.md"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: axiom-assets-linux
-          path: |
-            artifacts/release-publish/
-            artifacts/release-notes/
-          if-no-files-found: error
-          retention-days: 14
-
-  # ── Windows：NSIS 安装包（未签名 = SmartScreen 提示）──
-  build-windows:
-    name: build:windows（NSIS）
-    needs: verify
-    runs-on: windows-latest
-    timeout-minutes: 90
-    env:
-      # updater 签名（与 macOS/Linux 共用 minisign）：未配置时自动降级为无
-      # .sig 的普通安装包（generate-release-config 非空语义判定）
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/desktop/src-tauri/target
-          key: cargo-windows-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
-      - name: 安装依赖 + 生成条件构建配置 + 构建 NSIS
-        run: |
-          npm ci
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node scripts/generate-release-config.mjs --platform windows
-          npm run build:windows -- --config src-tauri/tauri.windows.ci.conf.json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: 汇集 Windows 资产（安装器 + updater 签名工件 + SmartScreen 说明）
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $publish = 'artifacts/release-publish'
-          $notes = 'artifacts/release-notes'
-          New-Item -ItemType Directory -Force -Path $publish, $notes | Out-Null
-          $bundle = 'apps/desktop/src-tauri/target/release/bundle/nsis'
-          $installer = Get-ChildItem -Path $bundle -Filter 'Axiom_*_x64-setup.exe' | Select-Object -First 1
-          if ($null -eq $installer) { throw "NSIS installer not found in $bundle" }
-          Copy-Item $installer.FullName (Join-Path $publish $installer.Name)
-          # updater 签名工件随形态收集（v2 直签 .sig / v1Compatible .zip+.zip.sig），
-          # 缺失不阻塞——publish 对无 .sig 工件降级剔除，不入 updater 清单
-          foreach ($suffix in @('.sig', '.zip', '.zip.sig')) {
-            $sidecar = Join-Path $bundle ($installer.Name + $suffix)
-            if (Test-Path $sidecar) { Copy-Item $sidecar (Join-Path $publish ($installer.Name + $suffix)) }
-          }
-          # 与 mac/linux 工件同构的双路径上传（LCA = artifacts/）：单路径上传会让
-          # 工件内部缺 release-publish/ 层级，publish 合并 cp 时漏掉 Windows 资产。
-          # 说明文件用缩进字符串数组构造——here-string 内容顶格会让 YAML 把行首
-          # --- 解析成文档分隔符（实跑踩坑）。
-          $noteLines = @(
-            '---',
-            '## 安装说明（Windows）',
-            '',
-            '未做 Authenticode 签名：首次运行 SmartScreen 提示「Windows 已保护你的电脑」，',
-            '点「更多信息 → 仍要运行」即可。安装前可用 SHA256SUMS.txt 校验完整性',
-            '（sha256sum -c SHA256SUMS.txt --ignore-missing 或 Get-FileHash）。'
-          )
-          $noteLines | Set-Content -Path (Join-Path $notes 'notes-windows-install.md')
-          Write-Host 'Windows assets collected:'
-          Get-ChildItem $publish
-      - uses: actions/upload-artifact@v4
-        with:
-          name: axiom-assets-windows
-          path: |
-            artifacts/release-publish/
-            artifacts/release-notes/
-          if-no-files-found: error
-          retention-days: 14
-
-  # ── 汇总发布：三平台全绿才发（仅 tag ref；workflow_dispatch 到此为止）──
+  # ── 汇总发布：macOS 双架构全绿才发（仅 tag ref；workflow_dispatch 到此为止）──
   publish:
     name: 汇总发布（SBOM / latest.json / SHA256SUMS / GitHub Release）
     runs-on: ubuntu-latest
-    needs: [build-macos, build-linux, build-windows]
+    needs: [build-macos]
     if: startsWith(github.ref, 'refs/tags/v')
     timeout-minutes: 30
     steps:
@@ -411,7 +245,7 @@ jobs:
           pattern: axiom-assets-*
           path: .dl
           merge-multiple: true
-      - name: 校验 tag 与 manifest 版本一致 + 合并三平台资产
+      - name: 校验 tag 与 manifest 版本一致 + 汇集 macOS 资产
         run: |
           set -euo pipefail
           V="$(node -p "require('./package.json').version")"
@@ -434,7 +268,11 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
-          node scripts/generate-changelog-json.mjs --changelog CHANGELOG.md --out artifacts/release-publish/changelog.json
+          # 版本分节在 bump 时以「未发布」占位，发布日期要到发布这一刻才确定——
+          # 生成官网 changelog.json 前先对 CHANGELOG 副本盖上真实发布日期，
+          # 否则官网会把「未发布」当发布日期显示给用户（不动仓库文件）。
+          node scripts/changelog.mjs stamp --tag "$TAG" --changelog CHANGELOG.md --output stamped-changelog.md
+          node scripts/generate-changelog-json.mjs --changelog stamped-changelog.md --out artifacts/release-publish/changelog.json
           node scripts/changelog.mjs extract --tag "$TAG" --changelog CHANGELOG.md --output notes.md
           test -s notes.md
           # 平台安装说明（构建 job 产出，文件缺失 = 形态未触发）拼进 Release notes
@@ -443,11 +281,9 @@ jobs:
             printf '\n---\n\n' >> notes.md
             cat "$EXTRA" >> notes.md
           done
-          # updater 清单：任一平台有签名更新工件才生成（generate-latest-json 按文件名
-          # 后缀识别 darwin-aarch64 / darwin-x86_64 / linux-x86_64 / windows-x86_64 键）。
-          # 无 .sig 的 .app.tar.gz 先清理（updater 专用形态，无签名即无用）；
-          # AppImage / NSIS 安装器是「下载+更新」同体文件，经 --skip-unsigned 跳出
-          # 清单但保留为普通下载资产（minisign 凭据未配置时的自动降级形态）。
+          # updater 清单：macOS 双架构的 .app.tar.gz + 同名 .sig（generate-latest-json
+          # 按文件名后缀识别 darwin-aarch64 / darwin-x86_64 键）。无 .sig 的
+          # .app.tar.gz 先清理（updater 专用形态，无签名即无用）。
           for f in artifacts/release-publish/*.app.tar.gz; do
             [ -e "$f" ] || continue
             if [ ! -e "$f.sig" ]; then
@@ -455,7 +291,7 @@ jobs:
               rm -f "$f"
             fi
           done
-          if ls artifacts/release-publish/*.app.tar.gz >/dev/null 2>&1 || ls artifacts/release-publish/*.AppImage >/dev/null 2>&1 || ls artifacts/release-publish/*_x64-setup.exe >/dev/null 2>&1; then
+          if ls artifacts/release-publish/*.app.tar.gz >/dev/null 2>&1; then
             node scripts/generate-latest-json.mjs \
               --tag "$TAG" \
               --assets-dir artifacts/release-publish \

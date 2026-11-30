@@ -1,7 +1,7 @@
 {
   "name": "axiom",
   "private": true,
-  "version": "0.7.9",
+  "version": "0.8.0",
   "description": "Local-first desktop agent with a first-party runtime.",
   "type": "module",
   "workspaces": [
@@ -19,7 +19,6 @@
     "dev": "npm run dev --workspace @axiom/desktop",
     "tauri": "npm run tauri --workspace @axiom/desktop --",
     "build": "npm run build --workspace @axiom/desktop",
-    "build:windows": "npm run tauri -- build --bundles nsis",
     "typecheck": "npm run typecheck --workspace @axiom/desktop",
     "lint:ts": "biome check",
     "lint:ts:fix": "biome check --write",

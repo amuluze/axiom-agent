@@ -78,6 +78,7 @@ describe('Provider Registry 与 Profile', () => {
         'kimi-coding',
         'orcarouter',
       'opencode-go',
+      'command-code',
       ])
   })
 
@@ -448,6 +449,64 @@ describe('Provider Registry 与 Profile', () => {
     )
     expect(JSON.parse(responsesProbe.body)).toMatchObject({
       model: 'grok-4.6',
+      max_output_tokens: 16,
+      store: false,
+    })
+  })
+
+  it('routes prefix-wire providers to the transport that matches the model id prefix', async () => {
+    // Command Code 的上游目录每周轮换，协议按 modelId 前缀分派：claude-* 走
+    // Anthropic Messages 形状，gpt-* 走 OpenAI Responses 形状，其余走 Chat Completions。
+    // transport 类决定请求体构造与 SSE 解析，必须按模型前缀选择。
+    const code = await normalizeProviderConfig({
+      ...defaultProviderProfile('command-code'),
+      modelId: 'deepseek/deepseek-v4-flash',
+    })
+    expect(code.apiFormat).toBe('openai-compatible')
+    expect(createProviderTransport(code, true).transport).toBeInstanceOf(OpenAICompatibleTransport)
+
+    const messages = await normalizeProviderConfig({ ...code, modelId: 'claude-sonnet-5-5' })
+    expect(createProviderTransport(messages, true).transport)
+      .toBeInstanceOf(AnthropicCompatibleTransport)
+
+    const responses = await normalizeProviderConfig({ ...code, modelId: 'gpt-6.2-astra' })
+    expect(createProviderTransport(responses, true).transport)
+      .toBeInstanceOf(OpenAIResponsesTransport)
+
+    // 前缀按 ASCII 大小写不敏感命中（上游目录大小写混用，用户可能手填变体）。
+    const upperCase = await normalizeProviderConfig({ ...code, modelId: 'CLAUDE-opus-5-5' })
+    expect(createProviderTransport(upperCase, true).transport)
+      .toBeInstanceOf(AnthropicCompatibleTransport)
+
+    // 非前缀命中（含只差一个字符的 `claude`）回落 provider 默认协议（chat）。
+    const notAPrefix = await normalizeProviderConfig({ ...code, modelId: 'claude' })
+    expect(createProviderTransport(notAPrefix, true).transport)
+      .toBeInstanceOf(OpenAICompatibleTransport)
+  })
+
+  it('builds probes with the prefix-wire body shape for rotating provider catalogs', async () => {
+    const code = await normalizeProviderConfig({
+      ...defaultProviderProfile('command-code'),
+      modelId: 'claude-sonnet-5-5',
+    })
+    const probe = createProviderProbeRequest(code, true)
+    // 探针端点仍传 profile 原值（与 stream 同口径，由 Rust 按模型解析真实 URL），
+    // 请求体则必须与该模型前缀命中的协议一致（messages 形状）。
+    expect(probe.endpoint).toBe('https://api.commandcode.ai/provider/v1/chat/completions')
+    expect(probe.modelId).toBe('claude-sonnet-5-5')
+    expect(JSON.parse(probe.body)).toEqual({
+      model: 'claude-sonnet-5-5',
+      messages: [{ role: 'user', content: 'Reply with OK.' }],
+      max_tokens: 1,
+      stream: false,
+    })
+
+    const responsesProbe = createProviderProbeRequest(
+      await normalizeProviderConfig({ ...code, modelId: 'gpt-6.2-astra' }),
+      true,
+    )
+    expect(JSON.parse(responsesProbe.body)).toMatchObject({
+      model: 'gpt-6.2-astra',
       max_output_tokens: 16,
       store: false,
     })

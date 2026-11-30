@@ -113,9 +113,9 @@ assertSameSet(e2eOnlyManifestCommands, e2eInvokedCommands,
 assert.equal(capability.identifier, 'default')
 assert.equal(capability.local, true)
 assert.deepEqual(capability.windows, ['main'])
-// 主 capability 覆盖 macOS / Linux / Windows（Linux/Windows 的功能限制在 Rust
-// 侧 fail-closed，见 docs/linux-support.md 与 docs/windows-support.md；命令面
-// 不裁剪以维持契约稳定）。
+// 主 capability 覆盖 macOS / Linux / Windows（非 macOS 的功能限制在 Rust 侧
+// fail-closed；命令面不裁剪以维持契约稳定）。项目仅发布 macOS 产物，平台声明
+// 保留是为了不改动运行时的命令面契约。
 assert.deepEqual(capability.platforms, ['macOS', 'linux', 'windows'])
 assert.equal('remote' in capability, false, 'remote origins must not receive IPC capabilities')
 
@@ -210,6 +210,35 @@ assert.deepEqual(
   tsWires,
   contractWireFormats.map((entry) => entry.split('|').slice(1).join('|')),
   'generated TS Provider model wires must mirror the contract exactly',
+)
+// provider 级前缀 wire（上游目录每周轮换、无法穷举逐模型 wire 的网关）：TS 与 Rust
+// 都用它选协议/端点，漂移同样会造成「按 A 协议发请求、按 B 协议解析响应」。
+const contractWirePrefixes = providersContract.providers.flatMap((provider) => (
+  (provider.wirePrefixes ?? []).map((prefix) => (
+    `${prefix.modelIdPrefix}|${prefix.apiFormat}|${prefix.endpoint}`
+  ))
+))
+const rustWirePrefixes = (
+  generatedRustTable.match(/wire_prefixes: &\[[\s\S]*?\n {8}\]/gu) ?? []
+).flatMap(
+  (block) => [...block.matchAll(
+    /model_id_prefix: "([^"]+)",\s*api_format: ModelApiFormat::(\w+),\s*endpoint: "([^"]+)"/gu,
+  )].map((match) => `${match[1]}|${RUST_ENUM_TO_FORMAT[match[2]] ?? match[2]}|${match[3]}`),
+)
+assert.deepEqual(
+  rustWirePrefixes,
+  contractWirePrefixes,
+  'native Provider wire prefixes must mirror the contract exactly',
+)
+const tsWirePrefixes = [
+  ...generatedTsData.matchAll(/wirePrefixes: \[\s*([\s\S]*?)\s*\],/gu),
+].flatMap(([, block]) => [...block.matchAll(
+  /modelIdPrefix: '([^']+)',\s*apiFormat: '([^']+)',\s*endpoint: '([^']+)'/gu,
+)].map((match) => `${match[1]}|${match[2]}|${match[3]}`))
+assert.deepEqual(
+  tsWirePrefixes,
+  contractWirePrefixes,
+  'generated TS Provider wire prefixes must mirror the contract exactly',
 )
 // 静态请求头/会话头表：只允许覆盖声明了它们的 provider（TS/Rust 同源）。
 // 按 const 块切分后匹配（rustfmt 会把短数组压成一行，不能按行缩进假设）。

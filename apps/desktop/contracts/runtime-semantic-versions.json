@@ -35,7 +35,7 @@
         "src/agent/transport/DemoModelTransport.ts",
         "src/agent/transport/generatedProviderData.ts"
       ],
-      "semanticDigest": "4eb59850c5545735c1e242395bd8fcf1f56134625ba1fed7e7020780f78d6c14"
+      "semanticDigest": "d202526542f0a524b73b7d6d0ac6c8de5d1a8a99814c118463407fa24cd8e58d"
     },
     {
       "id": "provider:generic-openai-compatible",
@@ -55,7 +55,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "864c0d4b9e4639175349217c79a638da2e05b88d955fbddd6ee89a8bc065d1ee"
+      "semanticDigest": "f7ff0d022a124dc37583784397e103fc95daab31ea2c456944da3bc2a1c9a63f"
     },
     {
       "id": "provider:custom-openai-compatible",
@@ -75,7 +75,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "864c0d4b9e4639175349217c79a638da2e05b88d955fbddd6ee89a8bc065d1ee"
+      "semanticDigest": "f7ff0d022a124dc37583784397e103fc95daab31ea2c456944da3bc2a1c9a63f"
     },
     {
       "id": "provider:openai",
@@ -95,7 +95,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "65ddef684259d2166ba95cf906887577017a1cbb8480be7f1084ff0da33c1428"
+      "semanticDigest": "6a79d06157fd819fc03143cb61fbe29ebe70317bad9a567c88c27c3df3585a19"
     },
     {
       "id": "provider:generic-anthropic-compatible",
@@ -115,7 +115,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "99535773beef8b0a71390e51a4621f49dd10e33ff8c254d5ae0708856c251016"
+      "semanticDigest": "d07dfa6142ea1cc9b2f9076d6f5eb7bdb6cb86064c54e015b27c832046def198"
     },
     {
       "id": "provider:custom-anthropic-compatible",
@@ -135,7 +135,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "99535773beef8b0a71390e51a4621f49dd10e33ff8c254d5ae0708856c251016"
+      "semanticDigest": "d07dfa6142ea1cc9b2f9076d6f5eb7bdb6cb86064c54e015b27c832046def198"
     },
     {
       "id": "provider:zhipu-glm",
@@ -155,7 +155,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "864c0d4b9e4639175349217c79a638da2e05b88d955fbddd6ee89a8bc065d1ee"
+      "semanticDigest": "f7ff0d022a124dc37583784397e103fc95daab31ea2c456944da3bc2a1c9a63f"
     },
     {
       "id": "provider:deepseek",
@@ -175,7 +175,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "864c0d4b9e4639175349217c79a638da2e05b88d955fbddd6ee89a8bc065d1ee"
+      "semanticDigest": "f7ff0d022a124dc37583784397e103fc95daab31ea2c456944da3bc2a1c9a63f"
     },
     {
       "id": "provider:minimax-chat",
@@ -195,7 +195,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "864c0d4b9e4639175349217c79a638da2e05b88d955fbddd6ee89a8bc065d1ee"
+      "semanticDigest": "f7ff0d022a124dc37583784397e103fc95daab31ea2c456944da3bc2a1c9a63f"
     },
     {
       "id": "provider:ollama",
@@ -215,7 +215,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "864c0d4b9e4639175349217c79a638da2e05b88d955fbddd6ee89a8bc065d1ee"
+      "semanticDigest": "f7ff0d022a124dc37583784397e103fc95daab31ea2c456944da3bc2a1c9a63f"
     },
     {
       "id": "provider:gemini",
@@ -235,7 +235,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "864c0d4b9e4639175349217c79a638da2e05b88d955fbddd6ee89a8bc065d1ee"
+      "semanticDigest": "f7ff0d022a124dc37583784397e103fc95daab31ea2c456944da3bc2a1c9a63f"
     },
     {
       "id": "provider:kimi",
@@ -255,7 +255,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "864c0d4b9e4639175349217c79a638da2e05b88d955fbddd6ee89a8bc065d1ee"
+      "semanticDigest": "f7ff0d022a124dc37583784397e103fc95daab31ea2c456944da3bc2a1c9a63f"
     },
     {
       "id": "provider:kimi-coding",
@@ -275,7 +275,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "99535773beef8b0a71390e51a4621f49dd10e33ff8c254d5ae0708856c251016"
+      "semanticDigest": "d07dfa6142ea1cc9b2f9076d6f5eb7bdb6cb86064c54e015b27c832046def198"
     },
     {
       "id": "provider:orcarouter",
@@ -295,7 +295,7 @@
         "src/agent/core/systemPromptLayout.ts",
         "src/agent/core/turnHelpers.ts"
       ],
-      "semanticDigest": "864c0d4b9e4639175349217c79a638da2e05b88d955fbddd6ee89a8bc065d1ee"
+      "semanticDigest": "f7ff0d022a124dc37583784397e103fc95daab31ea2c456944da3bc2a1c9a63f"
     },
     {
       "id": "provider:opencode-go",
@@ -317,7 +317,29 @@
         "src/agent/transport/generatedProviderData.ts",
         "src/agent/transport/sse.ts"
       ],
-      "semanticDigest": "1817c1954ae9a8a75d617c2c2fb38a4a1b07d12ac0257112ec14541ee3fd2788"
+      "semanticDigest": "5a762cbc1b3e6211725db1e97a2571a6eda9b3d943d5af57b323c544d98854d3"
+    },
+    {
+      "id": "provider:command-code",
+      "version": "1",
+      "sourceFiles": [
+        "src/agent/core/messages.ts",
+        "src/agent/core/planningGuard.ts",
+        "src/agent/core/providerError.ts",
+        "src/agent/core/runAgentLoop.ts",
+        "src/agent/core/stablePrefix.ts",
+        "src/agent/core/streamAssistantMessage.ts",
+        "src/agent/core/streamInterruption.ts",
+        "src/agent/core/systemPromptLayout.ts",
+        "src/agent/core/turnHelpers.ts",
+        "src/agent/transport/AnthropicCompatibleTransport.ts",
+        "src/agent/transport/OpenAICompatibleTransport.ts",
+        "src/agent/transport/OpenAIResponsesTransport.ts",
+        "src/agent/transport/builtinProviderDescriptors.ts",
+        "src/agent/transport/generatedProviderData.ts",
+        "src/agent/transport/sse.ts"
+      ],
+      "semanticDigest": "5a762cbc1b3e6211725db1e97a2571a6eda9b3d943d5af57b323c544d98854d3"
     },
     {
       "id": "tool:api_request",

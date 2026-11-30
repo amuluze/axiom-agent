@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // 生成 Tauri 条件构建配置：
-//   - macOS（默认）：apps/desktop/src-tauri/tauri.ci.conf.json（克隆 tauri.release.conf.json）
-//   - Linux（--platform linux）：apps/desktop/src-tauri/tauri.linux.ci.conf.json（克隆 tauri.linux.release.conf.json）
+//   - macOS：apps/desktop/src-tauri/tauri.ci.conf.json（克隆 tauri.release.conf.json）
 //   - updater 可用时：注入签名公钥（TAURI_SIGNING_PUBLIC_KEY > 配置内已提交的
 //     plugins.updater.pubkey），保留 bundle.createUpdaterArtifacts 与 plugins.updater
 //   - updater 不可用时：移除 bundle.createUpdaterArtifacts 与 plugins.updater，
@@ -9,13 +8,11 @@
 //
 // 注意：tauri-plugin-updater 常驻编译（lib.rs 按配置存在与否条件注册），因此
 // 不能再像早期那样以 Cargo.toml 判断 updater 是否可用——判定来源只有公钥与签名私钥。
-// Linux updater 仅 AppImage 支持自更新（Tauri v2 限制）；minisign 密钥与 macOS
-// 同一把，latest.json 的 linux-x86_64 键即由本配置产出的 .AppImage/.sig 提供。
 //
-// 用法：node scripts/generate-release-config.mjs [--force-updater] [--force-no-updater] [--platform <macos|linux>]
+// 用法：node scripts/generate-release-config.mjs [--force-updater] [--force-no-updater]
 // 决策优先级：--force 参数 > 环境变量 UPDATER_ENABLED=true/false > 自动检测
 // （配置内已提交公钥非空且环境存在 TAURI_SIGNING_PRIVATE_KEY）。
-// 本地发布链（release:local / build:dmg / build:linux）走自动检测；也可显式传
+// 本地发布链（release:local / build:dmg）走自动检测；也可显式传
 // UPDATER_ENABLED 与 TAURI_SIGNING_PUBLIC_KEY 固定行为。
 
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -25,30 +22,8 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const args = process.argv.slice(2)
-const platformIndex = args.indexOf('--platform')
-const platform = platformIndex >= 0 ? args[platformIndex + 1] : 'macos'
-if (!['macos', 'linux', 'windows'].includes(platform)) {
-  console.error(`--platform 仅支持 macos/linux/windows，收到：${platform}`)
-  process.exit(2)
-}
-const CONFIG_SRC = path.join(
-  root,
-  'apps/desktop/src-tauri',
-  platform === 'linux'
-    ? 'tauri.linux.release.conf.json'
-    : platform === 'windows'
-      ? 'tauri.windows.release.conf.json'
-      : 'tauri.release.conf.json',
-)
-const CONFIG_OUT = path.join(
-  root,
-  'apps/desktop/src-tauri',
-  platform === 'linux'
-    ? 'tauri.linux.ci.conf.json'
-    : platform === 'windows'
-      ? 'tauri.windows.ci.conf.json'
-      : 'tauri.ci.conf.json',
-)
+const CONFIG_SRC = path.join(root, 'apps/desktop/src-tauri', 'tauri.release.conf.json')
+const CONFIG_OUT = path.join(root, 'apps/desktop/src-tauri', 'tauri.ci.conf.json')
 
 const forceUpdater = args.includes('--force-updater')
 const forceNoUpdater = args.includes('--force-no-updater')

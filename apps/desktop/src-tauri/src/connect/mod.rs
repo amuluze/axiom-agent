@@ -1243,7 +1243,7 @@ pub fn start_wechat_login(
     {
         let mut inner = state.lock()?;
         // 同时只允许一个活跃登录会话：旧的直接标记过期，并限制会话数量。
-        for (_, session) in inner.logins.iter_mut() {
+        for session in inner.logins.values_mut() {
             if !matches!(session.status, weixin::WechatLoginStatus::Confirmed) {
                 session.status = weixin::WechatLoginStatus::Expired;
             }

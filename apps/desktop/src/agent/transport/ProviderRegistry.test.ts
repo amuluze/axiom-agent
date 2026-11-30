@@ -34,6 +34,7 @@ describe('ProviderRegistry (builtin)', () => {
   it('lists and resolves every builtin provider', () => {
     expect(BUILTIN_PROVIDER_REGISTRY.list().map((provider) => provider.providerId).sort())
       .toEqual([
+        'command-code',
         'custom-anthropic-compatible',
         'custom-openai-compatible',
         'deepseek',
@@ -83,19 +84,19 @@ describe('ProviderRegistry (builtin)', () => {
   })
 
   it('resolveModel 优先使用模型目录的 contextWindow（非 provider 默认值）', () => {
-    // profile 声明 1_000_000（zhipu-glm provider 默认），但 glm-4.6 目录值为 200_000。
-    // 修复前：返回 profile 值 1_000_000；修复后：返回目录值 200_000。
-    const zhipuProfile = {
+    // profile 声明 1_000_000（kimi provider 默认），但 kimi-k2.6 目录值为 262_144。
+    // 修复前：返回 profile 值 1_000_000；修复后：返回目录值 262_144。
+    const kimiProfile = {
       ...baseProfile,
-      providerId: 'zhipu-glm' as const,
+      providerId: 'kimi' as const,
       apiFormat: 'openai-compatible' as const,
-      endpoint: 'https://open.bigmodel.cn/api/coding/paas/v4/chat/completions',
-      modelId: 'glm-4.6',
-      secretId: 'provider.zhipu-glm.api-key',
+      endpoint: 'https://api.moonshot.cn/v1/chat/completions',
+      modelId: 'kimi-k2.6',
+      secretId: 'provider.kimi.api-key',
       contextWindow: 1_000_000,
     }
-    const model = BUILTIN_PROVIDER_REGISTRY.resolveModel(zhipuProfile)
-    expect(model.contextWindow).toBe(200_000)
+    const model = BUILTIN_PROVIDER_REGISTRY.resolveModel(kimiProfile)
+    expect(model.contextWindow).toBe(262_144)
   })
 
   it('resolveModel 对目录外自定义模型回退 profile contextWindow', () => {

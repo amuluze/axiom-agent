@@ -2,7 +2,26 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [0.7.9] - 未发布
+## [0.8.0] - 未发布
+
+### Added
+- **新增 Command Code Provider 内置接入（Provider API 多协议网关）**：设置页新增「Command Code」一等公民 provider——端点 `https://api.commandcode.ai/provider/v1/chat/completions`，官方 host `api.commandcode.ai` 进可信表，Key 走独立 secret namespace `provider.command-code.api-key`（上游为所有套餐开放 Provider API，按量计费），并预填 52 个上游在售模型目录（Claude / GPT / Gemini / DeepSeek / Kimi / GLM / MiniMax / Qwen / Grok 等，含两个免费档模型），上下文窗口与上游目录逐条对齐。上游按**模型族**分派协议（Claude 只在 Anthropic Messages 形状的 `/provider/v1/messages` 上服务，GPT 系在 OpenAI Responses 形状的 `/provider/v1/responses` 上服务，其余走 Chat Completions），且目录**每周轮换**（模型每周增删），故新增 provider 级 `wirePrefixes` 前缀路由（`providers.json` 单一来源 → 生成器 fail-closed 校验「前缀 wire 必须与 provider 默认 endpoint 同 origin」→ TS/Rust 两侧按同一份生成表选 transport 类与解析 URL/认证头，`test:capabilities` 断言两侧与契约逐条一致）。前缀按 ASCII 大小写不敏感比较，命中优先级逐模型 wire > 最长前缀 wire > provider 默认；`modelId` 字符集放宽到上游原样大小写与 `:`（上游目录含 `MiniMaxAI/MiniMax-M3`、`recursive/flint-v1.0:free` 等 id）。上游目录**不公布输出 token 上限**（其官方 CLI 也不发 `max_tokens`），故各模型 `maxOutputTokens` 沿用 Axiom 既有同族取值（OpenCode Go 已按家族定档：DeepSeek/Muse 8192、GLM/Kimi/Qwen/Grok/MiniMax 32768、其余 16384），不另造新数字。
+
+### Changed
+
+- **下架 Windows 与 Linux 产物分发，仅维护 macOS 版本**：项目收敛到单一受支持平台——发布链只产 macOS 双架构 DMG（Apple Silicon + Intel），官网只提供 macOS 下载入口，updater 清单（`latest.json`）只承载 `darwin-aarch64` / `darwin-x86_64` 两个平台键。Windows 与 Linux 的产物不再构建、不再分发：公开仓 Actions 流水线删除 Windows NSIS 与 Linux 容器基线两个构建 job，官网发布链不再合并跨平台资产与多平台清单键，`release-gate.mjs` 收敛为 macOS 单平台检查组（并修掉 `--platform` 参数值被误判为未知参数的解析缺陷与 Windows 分支不可达的重复分支）。运行时实现保留不动——Linux bubblewrap 沙箱、Windows 进程树管理等平台代码与 capability 平台声明均按原样保留，仅分发面收敛。历史 Release 条目保留，其 Windows/Linux 资产被移除、清单资产换成只含 darwin 两键的版本。
+
+### Fixed
+- **GLM（zhipu-glm）模型目录对齐智谱官方现状，默认模型离开已下架清单**：GLM Coding Plan 的套餐模型清单已收敛为 GLM-5.4 / GLM-5.3 / GLM-5.3-Flash（智谱 FAQ 明示，glm-5.2 与 4.x 系列不在其中），目录却仍以 glm-5.2 为默认并罗列 glm-4.6/4.5/4.5-air/4-flash——经 coding 端点用套餐 Key 调这些模型会失败或不消耗套餐额度。同时补录当前旗舰 **GLM-5.4**（Loop Transformer，1M 上下文、128K 输出、图像输入；模型 API 尚未开放、恰与本 provider 写死的 coding 端点一致）与 **GLM-5.3**（1M/128K 文本旗舰），三款模型的最大输出从 64K 修正为官方 128K。配套注意：智谱自 2026-10-16 起把「标准 API Key」与「套餐 Key」分开管理、互不通用——若调用报 1113 余额不足/401，需到个人版 Coding Plan 页面新建套餐专用 Key；历史兼容 Key 在套餐到期后于 coding 端点直接中断服务。
+- **凭据出网扫描第三次精度修正：文档代码片段与占位符值不再触发拦截**：用户会话（Gemini 接入调研）读入官方文档片段后被「模型请求已阻止：检测到凭据赋值 2 处」永久卡死——命中源是两行非凭据文本：`GEMINI_API_KEY = userdata.get('GEMINI_API_KEY')`（Colab 从环境读 key 的代码，被当行赋值凭据）与 `GEMINI_API_KEY = "--enter-your-API-key-here--"`（占位值，恰是错误文案让用户改用的形式）。历史工具结果不可改写、每轮请求全文重发，会话就此持续被拦。修正仍只在分类器精度上动手（拦截面与错误不回显底线不变）：① `credential_value` 新增字面量令牌约束——env 赋值的值是裸凭据（base64/hex/JWT/口令），含括号、引号、逗号等代码字符即跳过，`userdata.get(...)` / `os.environ[...]` / `os.getenv(...)` 一类「从环境读」的代码片段不再命中（结构化「凭据字段」路径共用该判定同步受益）；② 占位符判定补两条——值以 `--` 开头（CLI 占位形态）视为占位，`your` / `here` / `xxx` 加入整段假值词表（`--enter-your-API-key-here--` 命中）。真实凭据赋值（`sk-` 令牌、`AIza` 形态、随机串与口令短语）仍照拦，回归用例锁定。
+
+- **CHANGELOG 版本归属错位修复**：版本分节在 bump 时以「未发布」占位，发布后条目仍写进已发布版本的分节——下一次 bump 会把打 tag 之后才产生的改动算进上一个已发布版本，导致发布说明与产物实际内容不符。现在两条 tag 后改动迁入 0.8.0 分节，0.7.9 分节恢复为与 v0.7.9 产物一致的 7 条；发布日期也改回真实发布日 2026-11-15。
+- **官网「版本更新记录」页把「未发布」当发布日期显示**：版本分节的发布日期要到发布那一刻才确定，而官网 changelog.json 恰在发布瞬间生成，标题仍是「未发布」占位 → 官网把「未发布」渲染成该版本的发布日期。新增 `changelog.mjs stamp` 子命令，发布链在生成 changelog.json 前对 CHANGELOG 副本盖上真实发布日期（不改仓库文件，避免污染工作树）。
+
+### Security
+
+
+## [0.7.9] - 2026-11-15
 
 ### Added
 

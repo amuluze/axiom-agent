@@ -444,9 +444,8 @@ export const RUNTIME_TOOL_COMPATIBILITY_MIGRATIONS: ToolNameMigration[] = [
   // v15：git clone/fetch/pull/push/ls-remote/submodule-update 等 VCS 网络命令在
   // NetworkRequired 沙箱内精确放行 ~/.ssh 与 ~/.config/git/credentials 读取，解决
   // git push 因无法读取 SSH 私钥而被 seatbelt deny 拦截的问题；schema 不变。
-  // v16：沙箱后端平台化（macOS Seatbelt / Linux bubblewrap，docs/linux-support.md
-  // §2）——审批卡片描述与沙箱降级警示文案去掉 "macOS Seatbelt" 专名，输出语义
-  // 随平台变化；schema 不变。
+  // v16：沙箱后端平台化（macOS Seatbelt / Linux bubblewrap）——审批卡片描述与
+  // 沙箱降级警示文案去掉 "macOS Seatbelt" 专名，输出语义随平台变化；schema 不变。
   // v17：出网取消单独的二次原生确认——networkRequired 命令与沙箱级命令同为单层
   // 卡片审批（Rust 权威分类仍绑定 lease，执行档不变）；schema 不变，审批文案变化。
   // v18-v21：审批语义演进（特权会话授权、完全访问有界自动签发等，详见
