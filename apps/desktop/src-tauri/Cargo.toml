@@ -1,6 +1,6 @@
 [package]
 name = "axiom"
-version = "0.8.0"
+version = "0.8.1"
 description = "Local-first desktop agent"
 authors = ["Axiom contributors"]
 edition = "2021"

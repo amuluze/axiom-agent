@@ -2,6 +2,23 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [0.8.1] - 未发布
+
+### Added
+
+### Changed
+- **版本分节的发布日期改为在打 tag 那一刻写入仓库 CHANGELOG，不再由下一次 bump 猜日期**：版本分节的「未发布」占位此前一直留到下一次 bump，而 bump 把「bump 当天」写成上一个版本的发布日期——与真实发布日可能差一天（v0.7.8 的轻量 tag 指向 11-09 的提交、发布日是 11-10；v0.7.9 的日期曾因此手工改回；v0.7.10 从未发布却占着一节，条目最终并入 0.8.0）。现在 `task release:tag` 在打 tag 前把真实发布日期写进仓库 CHANGELOG 并单独提交：仓库文件成为日期的唯一权威来源，官网 `changelog.json`、GitHub Release 发布说明与仓库记录三处同源。配套：`bump:version` 不再编日期，旧分节仍是占位时回查 GitHub Release 的 `publishedAt`，查不到（该版本从未发布）则保留占位并告警；`changelog.mjs stamp` 改为幂等（已带日期则原样返回，不覆盖权威日期）并新增 `--in-place`；`generate-changelog-json.mjs` 整节跳过「未发布」分节，官网不再把未发布版本渲染成用户可见的「未发布」。
+
+### Fixed
+- **官网「版本更新记录」页完整展示最新版本的全部条目**：官网 changelog.json 此前对所有版本按章节截断 3 条，而用户唯一会逐条读的「最新一次发布」也在截断范围内——v0.8.0 的第 4 条修复因此从未出现在官网页面。改为最新版本完整列出各章节条目，历史版本仍取每章节 3 条摘要（概览用途与页面长度不变）；已重生成并部署 0.8.0 的 changelog.json，私仓与公开仓 Release 留档资产一并覆盖，线上 0.8.0 由 6 条变为 7 条。
+
+- **官网镜像构建走 npm 镜像源，避免 npm ci idle 超时**：镜像构建容器不继承宿主系统代理，国内网络直连 registry.npmjs.org 会在 npm ci 阶段 idle 超时（EIDLETIMEOUT），官网镜像构建整体失败、发布链在官网部署第一步即中止。官网 Dockerfile 新增 `NPM_CONFIG_REGISTRY` 构建参数（默认官方 registry），官网 Taskfile 的镜像构建任务经 `--build-arg` 传 npmmirror 镜像源（环境变量 `NPM_REGISTRY` 可覆盖）；lockfile 完整性哈希不变，安装产物字节一致，基础镜像本就走 DaoCloud 镜像源，本次与该约定对齐。
+
+- **公开仓导出不再被私有文档引用打断**：`scripts/changelog.mjs` 注释里指向私有发布文档的一处引用命中公开仓泄漏扫描（内部文档不进导出面），导出中止、公开仓同步无法进行。去掉该引用，保留语义说明。
+
+### Security
+
+
 ## [0.8.0] - 2026-11-30
 
 ### Added
