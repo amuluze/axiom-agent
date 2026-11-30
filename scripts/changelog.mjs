@@ -4,7 +4,12 @@
 // 用法：
 //   node scripts/changelog.mjs extract --tag v0.1.0 --changelog CHANGELOG.md [--output release-notes.md]
 //   node scripts/changelog.mjs validate --tag v0.1.0 --changelog CHANGELOG.md
-//   node scripts/changelog.mjs stamp --tag v0.1.0 --changelog CHANGELOG.md [--date YYYY-MM-DD]
+//   node scripts/changelog.mjs stamp --tag v0.1.0 --changelog CHANGELOG.md [--date YYYY-MM-DD] [--in-place]
+//
+// stamp 的两种用法：
+//   --output <file>  对副本盖章（发布链生成 changelog.json / 发布说明时用，仓库文件不动）
+//   --in-place       把发布日期写回仓库 CHANGELOG 本身（release:tag 打 tag 前调用：
+//                    发布日期自此有唯一权威来源，下一次 bump 不再猜日期）
 //
 // 纯 Node 实现（无第三方依赖）；extract/validate/stamp 的纯函数可被单测直接 import。
 
@@ -61,29 +66,41 @@ function localDate() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+/** 转义正则元字符（版本号里的「.」必须转义，否则 1.0.0 会匹配任意字符）。 */
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+}
+
 /**
  * 把指定版本分节的「未发布」占位改成发布日期。
  *
  * 版本分节在 bump 时以「未发布」占位创建，发布日期要等到真正发布那一刻才确定——
  * 但发布产物（官网 changelog.json）在发布瞬间从 CHANGELOG 生成，此时标题仍是
  * 「未发布」，官网就会把「未发布」当发布日期显示给用户。本函数在生成发布产物前
- * 对 CHANGELOG 副本盖上真实发布日期（不改仓库文件，避免污染工作树）。
+ * 对 CHANGELOG 副本盖上真实发布日期（默认不改仓库文件，避免污染工作树）。
  *
- * 找不到该版本分节、标题已带日期、或日期格式非法时返回 null（调用方 fail-closed）。
+ * **幂等**：标题已带发布日期时原样返回。发布日期的唯一权威来源是仓库 CHANGELOG
+ * 本身——release:tag 打 tag 那一刻就把真实发布日期写进仓库文件；
+ * 之后的任何一次产物生成都不得用「生成时刻」覆盖它（覆盖会把真实发布日改成跑
+ * 脚本那天，v0.7.8 就曾因此在仓库里差了一天）。
+ *
+ * 找不到该版本分节、或日期格式非法时返回 null（调用方 fail-closed）。
  */
 export function stampReleaseDate({ tag, changelog, date }) {
   const version = tag.replace(/^v/, '')
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(date)) return null
   const content = readFileSync(changelog, 'utf8')
-  const unreleased = `## [${version}] - 未发布`
-  if (!content.includes(unreleased)) return null
-  return content.replace(unreleased, `## [${version}] - ${date}`)
+  const heading = new RegExp(`^## \\[${escapeRegExp(version)}\\] - (\\S+)$`, 'mu')
+  const match = content.match(heading)
+  if (!match) return null
+  if (match[1] !== '未发布') return content
+  return content.replace(heading, `## [${version}] - ${date}`)
 }
 
 function main() {
   const args = process.argv.slice(2)
   const command = args[0]
-  const options = { tag: null, changelog: null, output: null, date: null }
+  const options = { tag: null, changelog: null, output: null, date: null, inPlace: false }
   for (let i = 1; i < args.length; i++) {
     switch (args[i]) {
       case '--tag':
@@ -98,6 +115,9 @@ function main() {
       case '--date':
         options.date = args[++i]
         break
+      case '--in-place':
+        options.inPlace = true
+        break
       default:
         console.error(`unknown argument: ${args[i]}`)
         process.exit(2)
@@ -105,7 +125,7 @@ function main() {
   }
   if (!options.tag || !options.changelog) {
     console.error(
-      'usage: node scripts/changelog.mjs <extract|validate|stamp> --tag vX.Y.Z --changelog CHANGELOG.md [--output <file>] [--date YYYY-MM-DD]',
+      'usage: node scripts/changelog.mjs <extract|validate|stamp> --tag vX.Y.Z --changelog CHANGELOG.md [--output <file>] [--date YYYY-MM-DD] [--in-place]',
     )
     process.exit(2)
   }
@@ -142,9 +162,24 @@ function main() {
     const stamped = stampReleaseDate({ tag: options.tag, changelog, date })
     if (stamped === null) {
       console.error(
-        `无法盖发布日期：${options.tag} 分节不存在、标题已带日期或日期格式非法（收到 ${date}）`,
+        `无法盖发布日期：${options.tag} 分节不存在或日期格式非法（收到 ${date}）`,
       )
       process.exit(1)
+    }
+    // --in-place：把发布日期写回仓库 CHANGELOG 本身（release:tag 打 tag 前调用），
+    // 此后仓库文件即为发布日期的唯一权威来源；重复调用幂等（已带日期则不改）。
+    if (options.inPlace) {
+      const current = readFileSync(changelog, 'utf8')
+      const version = options.tag.replace(/^v/, '')
+      const heading = new RegExp(`^## \\[${escapeRegExp(version)}\\] - (\\S+)$`, 'mu')
+      const headingDate = stamped.match(heading)?.[1] ?? date
+      if (current === stamped) {
+        console.log(`发布日期已是 ${headingDate}：${options.tag} 分节未改动`)
+      } else {
+        writeFileSync(changelog, stamped)
+        console.log(`已写入发布日期：${options.tag} -> ${headingDate}`)
+      }
+      process.exit(0)
     }
     const target = options.output ? path.resolve(root, options.output) : null
     if (target) {

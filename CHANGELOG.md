@@ -2,7 +2,7 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-## [0.8.0] - 未发布
+## [0.8.0] - 2026-11-30
 
 ### Added
 - **新增 Command Code Provider 内置接入（Provider API 多协议网关）**：设置页新增「Command Code」一等公民 provider——端点 `https://api.commandcode.ai/provider/v1/chat/completions`，官方 host `api.commandcode.ai` 进可信表，Key 走独立 secret namespace `provider.command-code.api-key`（上游为所有套餐开放 Provider API，按量计费），并预填 52 个上游在售模型目录（Claude / GPT / Gemini / DeepSeek / Kimi / GLM / MiniMax / Qwen / Grok 等，含两个免费档模型），上下文窗口与上游目录逐条对齐。上游按**模型族**分派协议（Claude 只在 Anthropic Messages 形状的 `/provider/v1/messages` 上服务，GPT 系在 OpenAI Responses 形状的 `/provider/v1/responses` 上服务，其余走 Chat Completions），且目录**每周轮换**（模型每周增删），故新增 provider 级 `wirePrefixes` 前缀路由（`providers.json` 单一来源 → 生成器 fail-closed 校验「前缀 wire 必须与 provider 默认 endpoint 同 origin」→ TS/Rust 两侧按同一份生成表选 transport 类与解析 URL/认证头，`test:capabilities` 断言两侧与契约逐条一致）。前缀按 ASCII 大小写不敏感比较，命中优先级逐模型 wire > 最长前缀 wire > provider 默认；`modelId` 字符集放宽到上游原样大小写与 `:`（上游目录含 `MiniMaxAI/MiniMax-M3`、`recursive/flint-v1.0:free` 等 id）。上游目录**不公布输出 token 上限**（其官方 CLI 也不发 `max_tokens`），故各模型 `maxOutputTokens` 沿用 Axiom 既有同族取值（OpenCode Go 已按家族定档：DeepSeek/Muse 8192、GLM/Kimi/Qwen/Grok/MiniMax 32768、其余 16384），不另造新数字。

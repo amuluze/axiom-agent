@@ -108,7 +108,15 @@ for (const line of content.split('\n')) {
   const versionMatch = line.match(VERSION_HEADING_RE)
   if (versionMatch) {
     if (currentVersion && currentVersion.sections.length > 0) releases.push(currentVersion)
-    currentVersion = { version: versionMatch[1].trim(), date: versionMatch[2].trim(), sections: [] }
+    const date = versionMatch[2].trim()
+    // 「未发布」占位分节（版本已 bump、尚未发布）不进官网数据：官网会把分节日期
+    // 直接当发布日期渲染，占位会变成用户可见的「未发布」。
+    currentVersion = {
+      version: versionMatch[1].trim(),
+      date,
+      sections: [],
+      unpublished: date === '未发布',
+    }
     continue
   }
   if (!currentVersion) continue
@@ -126,11 +134,15 @@ for (const line of content.split('\n')) {
 }
 if (currentVersion && currentVersion.sections.length > 0) releases.push(currentVersion)
 
-// 丢弃空章节；超出 maxReleases 的旧版本不输出。
-// 最新版本（releases[0]）不按章节截断——它是用户唯一逐条读的发布，截断会让条目
+// 丢弃空章节；「未发布」占位分节整节丢弃；超出 maxReleases 的旧版本不输出。
+// 最新版本（published[0]）不按章节截断——它是用户唯一逐条读的发布，截断会让条目
 // 静默消失（v0.8.0 曾因此少一条修复）；历史版本只作概览，仍取 maxItems 条摘要。
-const trimmed = releases.slice(0, maxReleases).map((release, index) => ({
-  ...release,
+const published = releases.filter((release) => !release.unpublished)
+const skipped = releases.filter((release) => release.unpublished).map((release) => release.version)
+if (skipped.length > 0) console.warn(`跳过未发布分节（不进入官网数据）：${skipped.join(', ')}`)
+const trimmed = published.slice(0, maxReleases).map((release, index) => ({
+  version: release.version,
+  date: release.date,
   sections: release.sections
     .map((section) => (index === 0 ? section : { ...section, items: section.items.slice(0, maxItems) }))
     .filter((section) => section.items.length > 0),
